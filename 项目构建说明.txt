@@ -1,0 +1,231 @@
+================================================================================
+  期末备考知识库萃取与复习资料自动生成 Agent — 完整构建说明
+  构建日期: 2025-05-09
+================================================================================
+
+一、项目概述
+──────────────────────────────────────────────────────────────────────
+
+  针对大学生期末备考场景的"个人知识库萃取与复习资料自动生成 Agent"。
+  核心痛点: 手动整理 PPT/笔记/教材耗费 80% 复习时间，实际记忆时间不足。
+  解决方案: 三层 Agent 协作，将 2-3 天手动整理压缩到 10-15 分钟。
+
+  数据验证: 2025年12月六级真题第1套 PDF (27,091字符)
+            总处理时间: 403 秒 (约7分钟)
+            提取知识点: 9 个 (4个章节)
+            生成题目:    22 题 (easy/medium/hard 三档)
+            处理 Token:  约 6,900 tokens
+
+二、项目文件清单 (共计 17 个文件)
+──────────────────────────────────────────────────────────────────────
+
+  exam-prep-agent/
+  ├── .env                              # API Key 配置 (DeepSeek)
+  ├── .env.example                      # 配置模板
+  ├── requirements.txt                  # Python 依赖
+  ├── config.py                         # 全局配置中心
+  │
+  ├── main.py                           # CLI 命令行入口 (4条命令)
+  ├── server.py                         # Flask Web 服务器 (10个API接口)
+  │
+  ├── agents/
+  │   ├── __init__.py
+  │   ├── parse_denoise.py              # Agent 1: 解析与降噪 (含分段处理)
+  │   ├── reconstruct_generate.py       # Agent 2: 重构生成大纲 + Q&A题库
+  │   └── quiz.py                       # Agent 3: 互动自测导师
+  │
+  ├── prompts/
+  │   ├── __init__.py
+  │   ├── parse_denoise.txt             # Agent 1 系统提示词
+  │   ├── reconstruct_outline.txt       # Agent 2a 复习大纲生成提示词
+  │   ├── reconstruct_qa.txt            # Agent 2b Q&A题库生成提示词
+  │   └── quiz.txt                      # Agent 3 自测评估提示词
+  │
+  ├── utils/
+  │   ├── __init__.py
+  │   ├── file_handler.py               # 多格式文件读取器
+  │   └── exporters.py                  # 结果导出器
+  │
+  ├── templates/
+  │   └── index.html                    # Web 前端完整界面
+  │
+  ├── sample_materials/
+  │   └── 软件技术基础_复习笔记.txt      # 示例测试资料
+  │
+  └── output/                           # 输出目录 (处理结果)
+
+三、各文件详细说明
+──────────────────────────────────────────────────────────────────────
+
+  1. config.py
+     - 从 .env 文件加载配置
+     - 支持 ANTHROPIC_API_KEY / ANTHROPIC_BASE_URL / ANTHROPIC_MODEL
+     - 支持自定义 API 代理 (如 DeepSeek)
+     - 可配置温度、最大 Token 数、分段阈值
+     - get_api_key() / get_base_url() 惰性校验函数
+
+  2. main.py (CLI入口)
+     - 4 条子命令: full / parse / generate / quiz
+     - full:  一键运行完整流程 (读取文件 → 解析降噪 → 重构生成 → 保存)
+     - parse: 仅解析降噪，保存知识点 JSON
+     - generate: 从已有 JSON 生成复习大纲 + 题库
+     - quiz:   基于题库 CSV 启动互动自测
+     - 所有 emoji 已替换为纯文本以兼容 Windows GBK 编码
+
+  3. server.py (Web服务器)
+     - Flask 框架, 监听 0.0.0.0:5000
+     - 10 个 API 接口:
+       GET  /                    → 前端页面
+       POST /api/upload          → 文件上传 (支持多文件)
+       POST /api/start           → 启动处理任务
+       GET  /api/status/<id>     → 轮询任务进度
+       GET  /api/result/<id>     → 获取处理结果
+       POST /api/quiz/start      → 启动自测会话
+       GET  /api/quiz/<id>/next  → 获取下一题
+       POST /api/quiz/<id>/evaluate → 提交答案评估
+       GET  /api/quiz/<id>/stats → 自测统计
+       GET  /output/<path>       → 下载输出文件
+     - 异步任务管理: 使用 threading + 内存字典管理任务状态
+     - 自测会话管理: 独立的 quiz_sessions 字典
+
+  4. agents/parse_denoise.py (Agent 1)
+     - 核心类: ParseDenoiseAgent
+     - 主要方法:
+       process(raw_text, course_hint) → 主入口
+       _process_single(text, hint)    → 单次 API 调用处理
+       _process_chunked(text, hint)   → 分段处理 (>80000字符自动分片)
+       _split_text(text)              → 按文件标记或段落边界分片
+       _merge_results(results)        → 合并多片结果并去重
+       _parse_response(text)          → 解析 JSON 响应 (处理 markdown 代码块)
+     - 辅助函数: _get_text(response) → 过滤 thinking block 取文本
+     - 特性:
+       - 自动检测文本长度，超过阈值自动分片
+       - 分片独立处理后调用 LLM 合并去重
+       - 支持 5 种文件格式，自动尝试多种编码 (UTF-8/GBK/GB2312)
+       - 输出结构化 JSON 含 topics / key_points / key_terms / importance / exam_tips
+
+  5. agents/reconstruct_generate.py (Agent 2)
+     - 核心类: ReconstructGenerateAgent
+     - 主要方法:
+       process(extraction) → 主入口，调用两个子方法
+       _generate_outline(json, course) → 生成 Markdown 复习大纲
+       _generate_qa(json, course)      → 生成 CSV 格式 Q&A 题库
+     - 两个独立的系统提示词 (outline / qa)，分别调用 LLM
+
+  6. agents/quiz.py (Agent 3)
+     - 核心类: QuizAgent
+     - 主要方法:
+       run()                    → 交互式自测主循环
+       _ask_question(qa)        → 展示题目
+       _evaluate(qa, answer)    → LLM 评估回答
+       _record_result(qa, eval) → 记录结果
+       _show_feedback(eval)     → 显示反馈
+       _show_stats()            → 显示统计
+     - 特性:
+       - 30% 概率优先出薄弱章节的题
+       - 跟踪正确/部分正确/错误统计
+       - 正确率 + 薄弱章节分析
+
+  7. prompts/ (系统提示词)
+     - parse_denoise.txt:      定义知识点提取规则、输出 JSON schema
+     - reconstruct_outline.txt: 定义 Markdown 大纲结构、排版要求
+     - reconstruct_qa.txt:      定义 Q&A 生成规则、CSV 格式、难度分层
+     - quiz.txt:                定义评估标准 (correct/partial/incorrect)、反馈格式
+
+  8. utils/file_handler.py
+     - 支持格式: .txt / .md / .pdf / .docx / .pptx
+     - 每种格式独立读取方法
+     - 自动编码检测 (UTF-8 → GBK → GB2312 → Latin-1)
+     - 通配符路径支持
+     - Token 估算 (中文字符加权)
+
+  9. utils/exporters.py
+     - save_extraction_json()  → 知识点 JSON
+     - load_extraction_json()  → 加载 JSON
+     - save_outline_markdown() → 复习大纲 .md
+     - save_qa_csv()           → 题库 .csv (UTF-8 BOM, 兼容 Excel)
+     - load_qa_csv()           → 加载 CSV
+     - save_full_report()      → 完整报告 .md (大纲 + JSON 附录)
+
+  10. templates/index.html (Web前端)
+      - 纯 HTML/CSS/JS, 无框架依赖
+      - 使用 marked.js CDN 渲染 Markdown
+      - 三大功能区:
+        a) 上传区: 拖拽上传 + 文件列表 + 课程名输入 + 开始按钮
+        b) 进度区: 进度条 + 阶段文字 (轮询 /api/status)
+        c) 结果区: 三个 Tab
+           - 复习大纲: Markdown 渲染 + 下载按钮
+           - 题库:    可搜索/筛选/分主题/分难度的表格
+           - 互动自测: 逐题作答 → LLM评估 → 反馈卡片 → 统计面板
+      - 样式: 响应式设计, 适配移动端, 深色配色头部
+
+四、关键技术决策与问题解决
+──────────────────────────────────────────────────────────────────────
+
+  1. DeepSeek Thinking Model 兼容
+     问题: DeepSeek-v4-pro 返回 ThinkingBlock (thinking) + TextBlock (text)
+     解决: 在所有 Agent 中添加 _get_text() 函数过滤 thinking block
+     影响文件: parse_denoise.py, reconstruct_generate.py, quiz.py
+
+  2. Windows GBK 编码兼容
+     问题: Windows 终端默认 GBK 编码不支持 emoji
+     解决: 将所有 emoji 替换为 ASCII 文字标记
+     影响文件: main.py (📖→[Step 1/4]), quiz.py (✅→[OK])
+
+  3. 自定义 API Base URL 支持
+     问题: 用户使用 DeepSeek API 代理而非 Anthropic 直连
+     解决: config.py 添加 ANTHROPIC_BASE_URL + get_base_url()
+           所有 Agent 构造 Anthropic 客户端时动态传参
+     影响文件: config.py, 全部 3 个 Agent
+
+  4. 惰性 API Key 校验
+     问题: config.py import 时即校验导致 CLI --help 无法运行
+     解决: 将校验改为 get_api_key() 函数, 仅在构造客户端时调用
+
+  5. 大文件分段处理
+     问题: 课程资料可能超过模型上下文窗口
+     解决: 80000字符阈值, 按文件标记或段落边界分片,
+           独立提取后 LLM 合并去重
+
+  6. CSV 解析兼容
+     问题: Q&A 答案中可能包含逗号导致 CSV 解析错误
+     解决: 自定义 parseCSVLine() 函数处理引号内逗号
+           前端 JS 侧也同样处理
+
+五、使用方式
+──────────────────────────────────────────────────────────────────────
+
+  【方式一: Web 界面 (推荐)】
+  1. 配置 .env 文件中的 API Key
+  2. cd exam-prep-agent
+  3. pip install -r requirements.txt
+  4. python server.py
+  5. 浏览器打开 http://localhost:5000
+  6. 拖拽文件 → 输入课程名 → 点击开始 → 查看结果
+
+  【方式二: 命令行】
+  python main.py full --course "课程名" --files ./资料/*.pdf
+  python main.py parse --course "课程名" --files ./笔记.txt
+  python main.py generate --course "课程名" --input extraction.json
+  python main.py quiz --qa-file ./output/课程名_题库.csv
+
+六、六级真题实际运行结果
+──────────────────────────────────────────────────────────────────────
+
+  输入: 2025.12六级真题第1套【可复制可检索，打印首选】.pdf (27,091字符)
+  耗时: 403秒 (约7分钟)
+  输出:
+    - 复习大纲: 10.7 KB (6章: 写作/听力/阅读/翻译/对比表/考点预测)
+    - 题库:     10.5 KB (22题, easy/medium/hard 分层)
+    - 完整报告: 18.1 KB
+    - 知识点JSON: 7.0 KB
+
+  大纲亮点:
+    - 写作: 三段式结构 + 万能句型 + 字数雷区
+    - 听力: 预读黄金原则 + 同义替换为王 + 信号词定位
+    - 阅读: 选词/长篇/仔细 三类题型不同策略
+    - 翻译: 文化词译法 + 无主句处理 + 中式英语规避
+    - 对比表: 同义替换跨题型对比 + 四大模块解题策略对比
+    - 考点预测: 趋势判断 + 考场应急技巧(听力复盘法/翻译降级法)
+
+================================================================================

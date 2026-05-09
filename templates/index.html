@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>期末备考知识库萃取 Agent</title>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<style>
+  :root {
+    --bg: #f5f7fa;
+    --card: #ffffff;
+    --text: #1a1a2e;
+    --muted: #6b7280;
+    --border: #e5e7eb;
+    --accent: #4f46e5;
+    --accent-hover: #4338ca;
+    --success: #059669;
+    --warning: #d97706;
+    --error: #dc2626;
+    --radius: 12px;
+    --shadow: 0 1px 3px rgba(0,0,0,.08), 0 4px 16px rgba(0,0,0,.04);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+      "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+  }
+
+  /* ── Header ── */
+  .header {
+    background: linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #4338ca 100%);
+    color: #fff;
+    padding: 28px 24px;
+    text-align: center;
+  }
+  .header h1 { font-size: 1.6rem; font-weight: 700; letter-spacing: -.02em; }
+  .header p  { font-size: .9rem; opacity: .75; margin-top: 6px; }
+
+  /* ── Layout ── */
+  .container { max-width: 960px; margin: 0 auto; padding: 24px 16px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 28px;
+    margin-bottom: 20px;
+  }
+  .card-title {
+    font-size: 1.1rem;
+    font-weight: 600;
+    margin-bottom: 18px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card-title .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--accent); display: inline-block;
+  }
+
+  /* ── Upload Zone ── */
+  .upload-zone {
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 48px 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: .2s;
+    background: #fafbfc;
+  }
+  .upload-zone:hover, .upload-zone.dragover {
+    border-color: var(--accent);
+    background: #eef2ff;
+  }
+  .upload-zone .icon { font-size: 2.5rem; margin-bottom: 10px; }
+  .upload-zone .hint { color: var(--muted); font-size: .85rem; margin-top: 6px; }
+  .upload-zone input { display: none; }
+
+  /* ── File List ── */
+  .file-list { margin-top: 16px; }
+  .file-item {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px; border-radius: 8px; background: #f9fafb;
+    border: 1px solid var(--border); margin-bottom: 6px;
+    font-size: .9rem;
+  }
+  .file-item .remove-btn {
+    background: none; border: none; color: var(--error);
+    cursor: pointer; font-size: 1.1rem; padding: 0 4px;
+  }
+  .file-item .size { color: var(--muted); font-size: .8rem; margin-left: 8px; }
+
+  /* ── Form Row ── */
+  .form-row {
+    display: flex; gap: 12px; align-items: center; margin-top: 18px;
+  }
+  .form-row input[type="text"] {
+    flex: 1; padding: 12px 16px; border: 1px solid var(--border);
+    border-radius: 8px; font-size: .95rem;
+  }
+  .form-row input[type="text"]:focus {
+    outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(79,70,229,.15);
+  }
+
+  /* ── Buttons ── */
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 12px 28px; border-radius: 8px; font-size: .95rem;
+    font-weight: 600; border: none; cursor: pointer; transition: .2s;
+    white-space: nowrap;
+  }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+  .btn-primary:disabled { opacity: .5; cursor: not-allowed; }
+  .btn-outline {
+    background: #fff; color: var(--accent);
+    border: 1px solid var(--accent);
+  }
+  .btn-outline:hover { background: #eef2ff; }
+  .btn-sm { padding: 6px 14px; font-size: .82rem; }
+  .btn-danger { background: var(--error); color: #fff; }
+  .btn-danger:hover { opacity: .85; }
+
+  /* ── Progress ── */
+  .progress-section { display: none; }
+  .progress-section.active { display: block; }
+  .progress-bar-outer {
+    height: 8px; background: var(--border); border-radius: 4px;
+    overflow: hidden; margin: 12px 0;
+  }
+  .progress-bar-inner {
+    height: 100%; background: linear-gradient(90deg, #4338ca, #6366f1);
+    border-radius: 4px; transition: width .4s;
+    width: 0%;
+  }
+  .progress-msg { font-size: .9rem; color: var(--muted); }
+
+  /* ── Tabs ── */
+  .tab-row { display: flex; gap: 0; border-bottom: 2px solid var(--border); }
+  .tab-btn {
+    padding: 12px 24px; border: none; background: none;
+    font-size: .9rem; font-weight: 500; color: var(--muted);
+    cursor: pointer; border-bottom: 2px solid transparent;
+    margin-bottom: -2px; transition: .15s;
+  }
+  .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-pane { display: none; padding-top: 20px; }
+  .tab-pane.active { display: block; }
+
+  /* ── Outline ── */
+  .outline-content {
+    max-height: 70vh; overflow-y: auto;
+    padding: 16px; border: 1px solid var(--border); border-radius: 8px;
+    font-size: .9rem; line-height: 1.8;
+  }
+  .outline-content h1 { font-size: 1.4rem; margin: 18px 0 10px; }
+  .outline-content h2 { font-size: 1.15rem; margin: 16px 0 8px; }
+  .outline-content h3 { font-size: 1rem; margin: 12px 0 6px; }
+  .outline-content table { border-collapse: collapse; width: 100%; margin: 10px 0; }
+  .outline-content th, .outline-content td {
+    border: 1px solid var(--border); padding: 8px 12px; text-align: left; font-size: .85rem;
+  }
+  .outline-content th { background: #f3f4f6; font-weight: 600; }
+  .outline-content blockquote {
+    border-left: 3px solid var(--accent); padding-left: 14px;
+    color: var(--muted); margin: 10px 0;
+  }
+  .outline-content code {
+    background: #f1f5f9; padding: 2px 6px; border-radius: 4px;
+    font-size: .85em;
+  }
+  .outline-content hr { margin: 16px 0; border: none; border-top: 1px solid var(--border); }
+
+  /* ── QA Table ── */
+  .qa-controls { margin-bottom: 12px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .qa-controls select, .qa-controls input {
+    padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px; font-size: .85rem;
+  }
+  .qa-table-wrap { max-height: 65vh; overflow-y: auto; border-radius: 8px; border: 1px solid var(--border); }
+  .qa-table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+  .qa-table th { background: #f3f4f6; padding: 10px 12px; text-align: left; font-weight: 600; position: sticky; top: 0; z-index: 1; }
+  .qa-table td { padding: 10px 12px; border-top: 1px solid var(--border); vertical-align: top; }
+  .qa-table tr:hover td { background: #fafbfc; }
+  .diff-badge {
+    display: inline-block; padding: 2px 8px; border-radius: 10px;
+    font-size: .75rem; font-weight: 500;
+  }
+  .diff-easy { background: #d1fae5; color: #065f46; }
+  .diff-medium { background: #fef3c7; color: #92400e; }
+  .diff-hard { background: #fee2e2; color: #991b1b; }
+
+  /* ── Quiz Section ── */
+  .quiz-layout { display: flex; gap: 20px; }
+  .quiz-main { flex: 1; }
+  .quiz-sidebar { width: 220px; }
+  .quiz-card { border: 1px solid var(--border); border-radius: 8px; padding: 20px; margin-bottom: 16px; }
+  .quiz-question { font-size: 1rem; font-weight: 500; margin-bottom: 14px; line-height: 1.7; }
+  .quiz-meta { font-size: .8rem; color: var(--muted); margin-bottom: 10px; display: flex; gap: 12px; }
+  .quiz-answer-area textarea {
+    width: 100%; height: 100px; padding: 12px; border: 1px solid var(--border);
+    border-radius: 8px; font-size: .9rem; resize: vertical; font-family: inherit;
+  }
+  .quiz-answer-area textarea:focus { outline: none; border-color: var(--accent); }
+  .quiz-actions { margin-top: 12px; display: flex; gap: 10px; }
+  .quiz-feedback { margin-top: 14px; display: none; }
+  .quiz-feedback.show { display: block; }
+  .quiz-feedback .fb-card {
+    padding: 14px; border-radius: 8px; font-size: .9rem; line-height: 1.7;
+  }
+  .fb-correct { background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
+  .fb-partial { background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; }
+  .fb-incorrect{ background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
+  .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat-box {
+    text-align: center; padding: 10px; border-radius: 8px;
+    border: 1px solid var(--border); font-size: .8rem;
+  }
+  .stat-box .num { font-size: 1.4rem; font-weight: 700; }
+  .stat-box.green { background: #f0fdf4; color: var(--success); }
+  .stat-box.yellow{ background: #fffbeb; color: var(--warning); }
+  .stat-box.red   { background: #fef2f2; color: var(--error); }
+  .stat-box.blue  { background: #eef2ff; color: var(--accent); }
+
+  /* ── Utilities ── */
+  .hidden { display: none !important; }
+  .mt-3 { margin-top: 16px; }
+
+  /* ── Responsive ── */
+  @media (max-width: 720px) {
+    .form-row { flex-direction: column; }
+    .quiz-layout { flex-direction: column; }
+    .quiz-sidebar { width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>期末备考知识库萃取与复习资料自动生成 Agent</h1>
+  <p>上传课件 / 笔记 / 教材，自动生成复习大纲 + Anki 题库 + 互动自测</p>
+</div>
+
+<div class="container">
+
+  <!-- ── Step 1: Upload ── -->
+  <div class="card" id="upload-card">
+    <div class="card-title"><span class="dot"></span>第一步：上传复习资料</div>
+
+    <div class="upload-zone" id="upload-zone">
+      <div class="icon">&#128194;</div>
+      <div><strong>拖拽文件到此处</strong> 或 <span style="color:var(--accent)">点击上传</span></div>
+      <div class="hint">支持 PDF / PPT / DOCX / TXT / MD，可同时上传多个文件</div>
+      <input type="file" id="file-input" multiple accept=".pdf,.pptx,.docx,.txt,.md">
+    </div>
+
+    <div class="file-list" id="file-list"></div>
+
+    <div class="form-row">
+      <input type="text" id="course-name" placeholder="输入课程名称，如「软件技术基础」">
+      <button class="btn btn-primary" id="btn-start" disabled>开始处理</button>
+    </div>
+  </div>
+
+  <!-- ── Step 2: Progress ── -->
+  <div class="card progress-section" id="progress-card">
+    <div class="card-title"><span class="dot"></span>处理进度</div>
+    <div class="progress-bar-outer">
+      <div class="progress-bar-inner" id="progress-bar"></div>
+    </div>
+    <div class="progress-msg" id="progress-msg">准备中...</div>
+  </div>
+
+  <!-- ── Step 3: Results ── -->
+  <div class="card hidden" id="result-card">
+    <div class="card-title"><span class="dot"></span>处理结果 — <span id="result-course-name"></span></div>
+    <p style="font-size:.85rem;color:var(--muted);margin-bottom:16px" id="result-summary"></p>
+
+    <div class="tab-row">
+      <button class="tab-btn active" data-tab="outline">复习大纲</button>
+      <button class="tab-btn" data-tab="qa-table">题库</button>
+      <button class="tab-btn" data-tab="quiz">互动自测</button>
+    </div>
+
+    <!-- Outline Tab -->
+    <div class="tab-pane active" id="tab-outline">
+      <div class="outline-content" id="outline-content"></div>
+      <button class="btn btn-outline btn-sm mt-3" id="btn-download-outline">下载大纲 Markdown</button>
+    </div>
+
+    <!-- QA Table Tab -->
+    <div class="tab-pane" id="tab-qa-table">
+      <div class="qa-controls">
+        <select id="qa-filter-topic"><option value="">全部主题</option></select>
+        <select id="qa-filter-diff">
+          <option value="">全部难度</option>
+          <option value="easy">基础</option>
+          <option value="medium">中等</option>
+          <option value="hard">困难</option>
+        </select>
+        <input type="text" id="qa-filter-search" placeholder="搜索题目...">
+        <span style="font-size:.85rem;color:var(--muted);align-self:center" id="qa-count-label"></span>
+      </div>
+      <div class="qa-table-wrap">
+        <table class="qa-table" id="qa-table">
+          <thead><tr><th>#</th><th>主题</th><th>题目</th><th>答案</th><th>难度</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Quiz Tab -->
+    <div class="tab-pane" id="tab-quiz">
+      <div class="quiz-layout">
+        <div class="quiz-main">
+          <div class="quiz-card" id="quiz-question-card">
+            <div class="quiz-meta">
+              <span id="quiz-topic"></span>
+              <span id="quiz-diff"></span>
+              <span id="quiz-progress-num"></span>
+            </div>
+            <div class="quiz-question" id="quiz-question-text"></div>
+            <div class="quiz-answer-area">
+              <textarea id="quiz-answer-input" placeholder="在此输入你的答案..."></textarea>
+            </div>
+            <div class="quiz-actions">
+              <button class="btn btn-primary" id="btn-submit-answer">提交答案</button>
+              <button class="btn btn-outline btn-sm" id="btn-skip-question">跳过</button>
+            </div>
+            <div class="quiz-feedback" id="quiz-feedback">
+              <div class="fb-card" id="quiz-fb-card"></div>
+              <button class="btn btn-primary btn-sm mt-3" id="btn-next-question" style="display:none">下一题</button>
+            </div>
+          </div>
+          <div class="quiz-card hidden" id="quiz-done-card" style="text-align:center;padding:40px">
+            <div style="font-size:2rem;margin-bottom:12px">&#127881;</div>
+            <h3>题库已全部刷完!</h3>
+            <p style="color:var(--muted)">点击下方按钮重新开始</p>
+            <button class="btn btn-primary mt-3" id="btn-quiz-restart">重新开始</button>
+          </div>
+        </div>
+        <div class="quiz-sidebar">
+          <div class="stats-grid">
+            <div class="stat-box blue"><div class="num" id="stat-total">0</div>总答题</div>
+            <div class="stat-box green"><div class="num" id="stat-correct">0</div>正确</div>
+            <div class="stat-box yellow"><div class="num" id="stat-partial">0</div>部分正确</div>
+            <div class="stat-box red"><div class="num" id="stat-incorrect">0</div>错误</div>
+          </div>
+          <div style="margin-top:14px;font-size:.8rem">
+            <div style="font-weight:600;margin-bottom:4px">正确率</div>
+            <div style="font-size:1.3rem;font-weight:700;color:var(--accent)" id="stat-accuracy">-</div>
+            <div style="margin-top:10px;font-weight:600;margin-bottom:4px">薄弱章节</div>
+            <div id="stat-weak-topics" style="color:var(--muted)"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Global State ──
+const state = {
+  uploadedFiles: [],      // [{original, path, size}]
+  taskId: null,
+  pollTimer: null,
+  result: null,           // full result from API
+  qaPairs: [],            // parsed QA pairs
+  quizId: null,
+  quizDone: false,
+};
+
+// ── DOM refs ──
+const $ = s => document.querySelector(s);
+const $$ = s => document.querySelectorAll(s);
+
+// ── Upload ──
+const uploadZone = $('#upload-zone');
+const fileInput = $('#file-input');
+const fileList = $('#file-list');
+const courseNameInput = $('#course-name');
+const btnStart = $('#btn-start');
+
+uploadZone.addEventListener('click', () => fileInput.click());
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('dragover'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault();
+  uploadZone.classList.remove('dragover');
+  handleFiles(e.dataTransfer.files);
+});
+fileInput.addEventListener('change', () => handleFiles(fileInput.files));
+
+async function handleFiles(fileListObj) {
+  const form = new FormData();
+  for (const f of fileListObj) form.append('files', f);
+
+  btnStart.disabled = true;
+  btnStart.textContent = '上传中...';
+
+  try {
+    const resp = await fetch('/api/upload', { method: 'POST', body: form });
+    const data = await resp.json();
+    if (data.error) { alert(data.error); return; }
+    state.uploadedFiles = data.files;
+    renderFileList();
+    updateStartButton();
+  } catch (e) {
+    alert('上传失败: ' + e.message);
+  } finally {
+    btnStart.textContent = '开始处理';
+  }
+}
+
+function renderFileList() {
+  fileList.innerHTML = state.uploadedFiles.map((f, i) => `
+    <div class="file-item">
+      <span>${f.original}<span class="size">(${formatSize(f.size)})</span></span>
+      <button class="remove-btn" onclick="removeFile(${i})">&times;</button>
+    </div>
+  `).join('');
+}
+
+function removeFile(i) {
+  state.uploadedFiles.splice(i, 1);
+  renderFileList();
+  updateStartButton();
+}
+
+function updateStartButton() {
+  btnStart.disabled = !(state.uploadedFiles.length > 0 && courseNameInput.value.trim());
+}
+
+courseNameInput.addEventListener('input', updateStartButton);
+
+function formatSize(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1048576) return (bytes/1024).toFixed(1) + ' KB';
+  return (bytes/1048576).toFixed(1) + ' MB';
+}
+
+// ── Start Pipeline ──
+btnStart.addEventListener('click', async () => {
+  const courseName = courseNameInput.value.trim();
+  if (!courseName) { alert('请输入课程名称'); return; }
+  if (!state.uploadedFiles.length) { alert('请先上传文件'); return; }
+
+  btnStart.disabled = true;
+  btnStart.textContent = '处理中...';
+
+  const filePaths = state.uploadedFiles.map(f => f.path);
+
+  try {
+    const resp = await fetch('/api/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ file_paths: filePaths, course_name: courseName })
+    });
+    const data = await resp.json();
+    if (data.error) { alert(data.error); btnStart.disabled = false; btnStart.textContent = '开始处理'; return; }
+
+    state.taskId = data.task_id;
+    $('#upload-card').classList.add('hidden');
+    $('#progress-card').classList.add('active');
+    startPolling();
+  } catch (e) {
+    alert('启动失败: ' + e.message);
+    btnStart.disabled = false;
+    btnStart.textContent = '开始处理';
+  }
+});
+
+// ── Polling ──
+function startPolling() {
+  state.pollTimer = setInterval(pollStatus, 1200);
+}
+
+async function pollStatus() {
+  if (!state.taskId) return;
+  try {
+    const resp = await fetch('/api/status/' + state.taskId);
+    const data = await resp.json();
+    if (data.error) return;
+
+    $('#progress-bar').style.width = data.progress + '%';
+    $('#progress-msg').textContent = data.message;
+
+    if (data.status === 'done') {
+      clearInterval(state.pollTimer);
+      await loadResult();
+    } else if (data.status === 'error') {
+      clearInterval(state.pollTimer);
+      $('#progress-msg').textContent = data.message;
+      alert('处理失败: ' + data.message);
+      btnStart.disabled = false;
+      btnStart.textContent = '重新处理';
+      $('#upload-card').classList.remove('hidden');
+    }
+  } catch (e) { /* ignore poll errors */ }
+}
+
+async function loadResult() {
+  try {
+    const resp = await fetch('/api/result/' + state.taskId);
+    const data = await resp.json();
+    if (data.error) { alert(data.error); return; }
+
+    state.result = data;
+    state.qaPairs = parseCSV(data.qa_csv || '');
+
+    $('#progress-card').classList.remove('active');
+    $('#result-card').classList.remove('hidden');
+    $('#result-course-name').textContent = data.course_name;
+    $('#result-summary').textContent =
+      `提取 ${data.key_points_count || '?'} 个知识点 | 生成 ${data.qa_count || '?'} 道题目 | 处理 ${data.file_count || '?'} 个文件`;
+
+    // Render Outline
+    const html = marked.parse(data.outline || '*无内容*');
+    $('#outline-content').innerHTML = html;
+
+    // Render QA table
+    populateQAFilters();
+    renderQATable();
+
+    // Download btn
+    $('#btn-download-outline').onclick = () => {
+      const blob = new Blob([data.outline], {type: 'text/markdown'});
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = (data.course_name || 'outline') + '_复习大纲.md';
+      a.click();
+    };
+
+  } catch (e) {
+    alert('获取结果失败: ' + e.message);
+  }
+}
+
+// ── Tabs ──
+$$('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    $$('.tab-btn').forEach(b => b.classList.remove('active'));
+    $$('.tab-pane').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    $('#tab-' + btn.dataset.tab).classList.add('active');
+
+    if (btn.dataset.tab === 'quiz' && !state.quizId && state.result) {
+      startQuiz();
+    }
+  });
+});
+
+// ── QA Table ──
+function parseCSV(csvText) {
+  const lines = csvText.trim().split('\n');
+  if (lines.length < 2) return [];
+  const headers = lines[0].split(',');
+  const result = [];
+  for (let i = 1; i < lines.length; i++) {
+    const vals = parseCSVLine(lines[i]);
+    if (vals.length >= 4 && vals[1]?.trim()) {
+      result.push({
+        Topic: vals[0]?.trim() || '',
+        Question: vals[1]?.trim() || '',
+        Answer: vals[2]?.trim() || '',
+        Difficulty: vals[3]?.trim() || 'medium'
+      });
+    }
+  }
+  return result;
+}
+
+function parseCSVLine(line) {
+  const result = [];
+  let current = '', inQuotes = false;
+  for (const ch of line) {
+    if (ch === '"') { inQuotes = !inQuotes; }
+    else if (ch === ',' && !inQuotes) { result.push(current); current = ''; }
+    else { current += ch; }
+  }
+  result.push(current);
+  return result;
+}
+
+function populateQAFilters() {
+  const topics = [...new Set(state.qaPairs.map(q => q.Topic).filter(Boolean))];
+  const sel = $('#qa-filter-topic');
+  sel.innerHTML = '<option value="">全部主题</option>' +
+    topics.map(t => `<option>${t}</option>`).join('');
+}
+
+function renderQATable() {
+  let filtered = [...state.qaPairs];
+  const topic = $('#qa-filter-topic').value;
+  const diff = $('#qa-filter-diff').value;
+  const search = $('#qa-filter-search').value.toLowerCase();
+
+  if (topic) filtered = filtered.filter(q => q.Topic === topic);
+  if (diff) filtered = filtered.filter(q => q.Difficulty === diff);
+  if (search) filtered = filtered.filter(q =>
+    q.Question.toLowerCase().includes(search) || q.Answer.toLowerCase().includes(search)
+  );
+
+  $('#qa-count-label').textContent = `共 ${filtered.length} 题`;
+  const diffLabel = {easy: '基础', medium: '中等', hard: '困难'};
+
+  $('#qa-table tbody').innerHTML = filtered.map((q, i) => `
+    <tr>
+      <td>${i+1}</td>
+      <td>${esc(q.Topic)}</td>
+      <td>${esc(q.Question)}</td>
+      <td>${esc(q.Answer)}</td>
+      <td><span class="diff-badge diff-${q.Difficulty}">${diffLabel[q.Difficulty] || q.Difficulty}</span></td>
+    </tr>
+  `).join('');
+}
+
+function esc(s) { return (s||'').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+$('#qa-filter-topic').addEventListener('change', renderQATable);
+$('#qa-filter-diff').addEventListener('change', renderQATable);
+$('#qa-filter-search').addEventListener('input', renderQATable);
+
+// ── Quiz ──
+async function startQuiz() {
+  try {
+    const resp = await fetch('/api/quiz/start', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({task_id: state.taskId})
+    });
+    const data = await resp.json();
+    if (data.error) { alert(data.error); return; }
+    state.quizId = data.quiz_id;
+    state.quizDone = false;
+    $('#quiz-done-card').classList.add('hidden');
+    $('#quiz-question-card').classList.remove('hidden');
+    updateQuizStats();
+    loadNextQuestion();
+  } catch (e) { alert('启动自测失败: ' + e.message); }
+}
+
+async function loadNextQuestion() {
+  if (!state.quizId || state.quizDone) return;
+  try {
+    const resp = await fetch('/api/quiz/' + state.quizId + '/next');
+    const data = await resp.json();
+    if (data.done) {
+      showQuizDone();
+      return;
+    }
+    $('#quiz-topic').textContent = data.topic || '未分类';
+    const diffLabel = {easy: '基础', medium: '中等', hard: '困难'};
+    $('#quiz-diff').innerHTML = `<span class="diff-badge diff-${data.difficulty}">${diffLabel[data.difficulty] || data.difficulty}</span>`;
+    $('#quiz-progress-num').textContent = `第 ${data.question_number}/${data.total_questions} 题`;
+    $('#quiz-question-text').textContent = data.question;
+    $('#quiz-answer-input').value = '';
+    $('#quiz-feedback').classList.remove('show');
+    $('#btn-next-question').style.display = 'none';
+    $('#btn-submit-answer').disabled = false;
+    $('#btn-skip-question').disabled = false;
+    $('#quiz-answer-input').focus();
+  } catch (e) { /* ignore */ }
+}
+
+$('#btn-submit-answer').addEventListener('click', async () => {
+  const answer = $('#quiz-answer-input').value.trim();
+  if (!answer) { alert('请输入你的答案'); return; }
+  if (!state.quizId) return;
+
+  $('#btn-submit-answer').disabled = true;
+  $('#btn-skip-question').disabled = true;
+
+  try {
+    const resp = await fetch('/api/quiz/' + state.quizId + '/evaluate', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({answer})
+    });
+    const data = await resp.json();
+    if (data.error) { alert(data.error); return; }
+
+    const ev = data.evaluation || {};
+    const result = ev.result || 'partial';
+    const fbCard = $('#quiz-fb-card');
+    fbCard.className = 'fb-card fb-' +
+      (result === 'correct' ? 'correct' : result === 'partial' ? 'partial' : 'incorrect');
+    const labels = {correct: '[OK] 回答正确!', partial: '[~] 部分正确', incorrect: '[X] 回答有误'};
+    fbCard.innerHTML = `<strong>${labels[result]}</strong><br><br>${ev.feedback || ''}<br><br><strong>正确答案：</strong>${data.correct_answer || ''}`;
+
+    $('#quiz-feedback').classList.add('show');
+    $('#btn-next-question').style.display = 'inline-block';
+    updateQuizStats();
+  } catch (e) { alert('评估失败: ' + e.message); }
+});
+
+$('#btn-skip-question').addEventListener('click', async () => {
+  // Increment stats for skipped
+  try {
+    const resp = await fetch('/api/quiz/' + state.quizId + '/stats');
+    const data = await resp.json();
+    // Just load next without evaluating
+    loadNextQuestion();
+  } catch (e) { loadNextQuestion(); }
+});
+
+$('#btn-next-question').addEventListener('click', loadNextQuestion);
+$('#btn-quiz-restart').addEventListener('click', startQuiz);
+
+async function updateQuizStats() {
+  if (!state.quizId) return;
+  try {
+    const resp = await fetch('/api/quiz/' + state.quizId + '/stats');
+    const data = await resp.json();
+    const s = data.stats;
+    $('#stat-total').textContent = s.total;
+    $('#stat-correct').textContent = s.correct;
+    $('#stat-partial').textContent = s.partial;
+    $('#stat-incorrect').textContent = s.incorrect;
+    $('#stat-accuracy').textContent = data.accuracy + '%';
+
+    const weak = data.weak_topics || {};
+    $('#stat-weak-topics').innerHTML = Object.entries(weak)
+      .sort((a,b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([t,c]) => `<div>${t}: ${c}次</div>`)
+      .join('') || '暂无';
+  } catch(e) { /* ignore */ }
+}
+
+function showQuizDone() {
+  state.quizDone = true;
+  $('#quiz-question-card').classList.add('hidden');
+  $('#quiz-done-card').classList.remove('hidden');
+  updateQuizStats();
+}
+</script>
+
+</body>
+</html>
